@@ -146,13 +146,7 @@ namespace YMH219_Chatbot
             // 2) Bot cevabı için başlık yaz, gelen parçaları altına ekleyeceğiz
             AppendHeader(BotName, MintColor, DateTime.Now);
             currentAnswer.Clear();
-
-            // Progress<T>, arka plandan gelen parçaları otomatik olarak arayüz iş parçacığına taşır
-            Progress<string> progress = new Progress<string>(part =>
-            {
-                currentAnswer.Append(part);
-                AppendText(part, TextColor, FontStyle.Regular);
-            });
+            int answerStart = rtbChat.TextLength; // Cevap bitince bu noktadan sonrasını biçimli olarak yeniden yazacağız
 
             generation = new CancellationTokenSource();
             SetBusy(true);
@@ -161,10 +155,14 @@ namespace YMH219_Chatbot
             try
             {
                 // 3) Bütün geçmişi gönder: model önceki mesajları bu sayede hatırlar
-                string answer = await service.SendAsync(ModelName, conversation.Messages,
-                    part => ((IProgress<string>)progress).Report(part), generation.Token);
+                string answer = await service.SendAsync(ModelName, conversation.Messages, OnAnswerPart, generation.Token);
 
                 conversation.Add(new ChatMessage(ChatMessage.AssistantRole, answer));
+
+                // Ham yazılan cevabı silip Markdown'ı (başlık, kalın, madde) biçimlendirerek yeniden yaz
+                rtbChat.Select(answerStart, rtbChat.TextLength - answerStart);
+                rtbChat.SelectedText = "";
+                AppendFormatted(answer);
                 AppendText(Environment.NewLine + Environment.NewLine, TextColor, FontStyle.Regular);
                 SetStatus("Cevap tamamlandı.", MintColor);
             }
@@ -195,6 +193,21 @@ namespace YMH219_Chatbot
                 SetBusy(false);
                 txtInput.Focus();
             }
+        }
+
+        // Modelden gelen her parça (kelime/hece) burada ekrana yazılır.
+        // Servis await'lerinde arayüz bağlamını koruduğu için bu metot zaten arayüz iş parçacığında çalışır;
+        // yine de başka bir iş parçacığından gelirse güvenli şekilde arayüze aktarılır.
+        private void OnAnswerPart(string part)
+        {
+            if (InvokeRequired)
+            {
+                Invoke(() => OnAnswerPart(part));
+                return;
+            }
+
+            currentAnswer.Append(part);
+            AppendText(part, TextColor, FontStyle.Regular);
         }
 
         // Komutlar: /temizle, /kaydet, /yardim
@@ -335,7 +348,13 @@ namespace YMH219_Chatbot
         {
             bool isUser = message.Role == ChatMessage.UserRole;
             AppendHeader(isUser ? "Sen" : BotName, isUser ? PinkColor : MintColor, message.Time);
-            AppendText(message.Content + Environment.NewLine + Environment.NewLine, TextColor, FontStyle.Regular);
+
+            if (isUser)
+                AppendText(message.Content, TextColor, FontStyle.Regular);
+            else
+                AppendFormatted(message.Content);
+
+            AppendText(Environment.NewLine + Environment.NewLine, TextColor, FontStyle.Regular);
         }
 
         private void AppendHeader(string who, Color color, DateTime time)
@@ -347,6 +366,45 @@ namespace YMH219_Chatbot
         private void AppendNotice(string text, Color color)
         {
             AppendText(text + Environment.NewLine + Environment.NewLine, color, FontStyle.Italic);
+        }
+
+        // Basit Markdown biçimlendirme: "# Başlık" → kalın pembe, "- madde" → "• madde", **kalın** → kalın
+        private void AppendFormatted(string markdown)
+        {
+            string[] lines = markdown.Replace("\r\n", "\n").Split('\n');
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                string trimmed = line.TrimStart();
+
+                if (trimmed.StartsWith('#'))
+                {
+                    // Başlık: baştaki # işaretlerini at, kalın ve pembe yaz
+                    AppendText(trimmed.TrimStart('#').Trim().Replace("**", ""), PinkColor, FontStyle.Bold);
+                }
+                else
+                {
+                    if (trimmed.StartsWith("* ") || trimmed.StartsWith("- "))
+                        line = new string(' ', line.Length - trimmed.Length) + "• " + trimmed[2..];
+
+                    AppendInlineBold(line);
+                }
+
+                if (i < lines.Length - 1)
+                    AppendText(Environment.NewLine, TextColor, FontStyle.Regular);
+            }
+        }
+
+        // Satırı ** işaretlerine göre parçalar: çift sıradaki parçalar normal, tek sıradakiler kalın
+        private void AppendInlineBold(string line)
+        {
+            string[] pieces = line.Split("**");
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (pieces[i].Length > 0)
+                    AppendText(pieces[i], TextColor, i % 2 == 1 ? FontStyle.Bold : FontStyle.Regular);
+            }
         }
 
         // Sohbet kutusunun sonuna renkli/biçimli yazı ekler ve en alta kaydırır
