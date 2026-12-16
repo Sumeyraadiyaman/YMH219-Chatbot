@@ -1,0 +1,28 @@
+# Visual Studio ve derleme çıktıları
+.vs/
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# NuGet
+*.nupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+
+# Diğer
+*.log
+*.tmp
+.idea/
+
+# API anahtarı / kişisel ayarlar asla repoya yüklenmez
+ayarlar.json
+*.local.json
