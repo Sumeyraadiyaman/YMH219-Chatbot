@@ -160,8 +160,7 @@ namespace YMH219_Chatbot
                 conversation.Add(new ChatMessage(ChatMessage.AssistantRole, answer));
 
                 // Ham yazılan cevabı silip Markdown'ı (başlık, kalın, madde) biçimlendirerek yeniden yaz
-                rtbChat.Select(answerStart, rtbChat.TextLength - answerStart);
-                rtbChat.SelectedText = "";
+                RemoveTextFrom(answerStart);
                 AppendFormatted(answer);
                 AppendText(Environment.NewLine + Environment.NewLine, TextColor, FontStyle.Regular);
                 SetStatus("Cevap tamamlandı.", MintColor);
@@ -366,6 +365,19 @@ namespace YMH219_Chatbot
         private void AppendNotice(string text, Color color)
         {
             AppendText(text + Environment.NewLine + Environment.NewLine, color, FontStyle.Italic);
+        }
+
+        // Sohbet kutusunda verilen konumdan sonuna kadar olan yazıyı siler.
+        // Kutu salt okunur (ReadOnly) olduğunda Windows silmeyi yok saydığı için kilidi kısa süreliğine açıyoruz.
+        private void RemoveTextFrom(int start)
+        {
+            if (start < 0 || start >= rtbChat.TextLength)
+                return;
+
+            rtbChat.ReadOnly = false;
+            rtbChat.Select(start, rtbChat.TextLength - start);
+            rtbChat.SelectedText = "";
+            rtbChat.ReadOnly = true;
         }
 
         // Basit Markdown biçimlendirme: "# Başlık" → kalın pembe, "- madde" → "• madde", **kalın** → kalın
